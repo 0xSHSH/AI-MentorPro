@@ -3,3 +3,11 @@ node_modules
 .next
 .env.local
 .vscode
+
+.env*
+!.env.example
+*.tsbuildinfo
+.mentor/
+*.sqlite*
+*.log
+.vercel/

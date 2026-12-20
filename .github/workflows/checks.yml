@@ -1,0 +1,37 @@
+name: Check AI MentorPro
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test_only
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 4s --health-timeout 4s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:test_only@127.0.0.1:5432/postgres
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm run build && npm run typecheck
+      - run: python -m pip install playwright==1.55.0
+      - name: Verify compatibility, API and browser flows
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20240814102059_update_schema/migration.sql
+          npm start -- -H 127.0.0.1 -p 3187 &
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:3187/ >/dev/null
+          npm test
+          CHROME="$(which google-chrome)" python tests/browser.py
